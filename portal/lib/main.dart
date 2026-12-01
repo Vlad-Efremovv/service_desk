@@ -1,58 +1,58 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
-import 'screens/create_ticket_screen.dart';
-import 'screens/tickets_list_screen.dart';
-import 'screens/ticket_detail_screen.dart';
+import 'package:go_router/go_router.dart';
 
-void main() {
+import 'app/di/injection.dart';
+import 'app/router.dart';
+import 'app/theme/app_theme.dart';
+import 'app/theme/theme_controller.dart';
+
+void main() async {
+  // 1. Инициализация биндингов
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // 2. Красивые URL для Web
   usePathUrlStrategy();
+  
+  // 3. Инициализация DI (GetIt)
+  await initInjection();
+  
+  // 4. Запуск
   runApp(const PortalApp());
 }
 
-class PortalApp extends StatelessWidget {
+class PortalApp extends StatefulWidget {
   const PortalApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // Создаем роутер ВНУТРИ build
-    final router = GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(
-          path: '/',
-          name: 'home',
-          builder: (context, state) => const CreateTicketScreen(),
-        ),
-        GoRoute(
-          path: '/admin',
-          name: 'admin',
-          builder: (context, state) => const TicketsListScreen(),
-          routes: [
-            GoRoute(
-              path: 'ticket/:id',
-              name: 'admin-ticket',
-              builder: (context, state) {
-                final id = int.tryParse(state.pathParameters['id'] ?? '');
-                if (id == null) {
-                  return const Scaffold(body: Center(child: Text('Неверный ID заявки')));
-                }
-                return TicketDetailScreen(ticketId: id);
-              },
-            ),
-          ],
-        ),
-      ],
-    );
+  State<PortalApp> createState() => _PortalAppState();
+}
 
-    return MaterialApp.router(
-      title: 'Service Desk',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
-      routerConfig: router,
+class _PortalAppState extends State<PortalApp> {
+  // Создаем роутер один раз, чтобы не сбрасывалась навигация при смене темы
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = createRouter();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Слушаем изменения темы из нашего контроллера
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance.themeMode,
+      builder: (context, currentMode, _) {
+        return MaterialApp.router(
+          title: 'Service Desk',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: currentMode, // <-- Значение из контроллера (system/light/dark)
+          routerConfig: _router,  // <-- Передаем сохраненный роутер
+        );
+      },
     );
   }
 }
