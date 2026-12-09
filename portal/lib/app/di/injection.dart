@@ -1,6 +1,12 @@
 // app/di/injection.dart
 import 'package:get_it/get_it.dart';
 import '../../core/network/api_client.dart';
+import '../../features/inventory/data/inventory_api.dart';
+import '../../features/inventory/data/inventory_repository_impl.dart';
+import '../../features/inventory/domain/repositories/inventory_repository.dart';
+import '../../features/inventory/domain/usecases/download_inventory.dart';
+import '../../features/inventory/domain/usecases/upload_inventory.dart';
+import '../../features/inventory/presentation/blocs/inventory_bloc.dart';
 import '../../features/tickets/data/ticket_api.dart';
 import '../../features/tickets/data/ticket_repository_impl.dart';
 import '../../features/tickets/domain/repositories/ticket_repository.dart';
@@ -36,4 +42,16 @@ Future<void> initInjection() async {
   sl.registerFactory(() => CreateTicketBloc(sl()));
   sl.registerFactory(() => TicketListBloc(sl(), sl()));
   sl.registerFactory(() => TicketDetailBloc(sl(), sl(), sl()));
+
+  // Data & Domain
+  sl.registerLazySingleton(() => InventoryApi(client: sl(), baseUrl: 'http://localhost:8080'));
+  sl.registerLazySingleton<InventoryRepository>(() => InventoryRepositoryImpl(sl()));
+  sl.registerLazySingleton(() => DownloadInventory(sl()));
+  sl.registerLazySingleton(() => UploadInventory(sl()));
+
+  // BLoC
+  sl.registerFactory(() => InventoryBloc(
+    downloadInventory: sl(),
+    uploadInventory: sl(),
+  ));
 }

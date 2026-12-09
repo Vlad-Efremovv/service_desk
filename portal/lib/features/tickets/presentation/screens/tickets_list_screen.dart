@@ -55,6 +55,19 @@ class _TicketsListViewState extends State<_TicketsListView> {
 
     return Scaffold(
       backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.bg,
+        elevation: 0,
+        title: Text(
+          'Заявки',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 24,
+            color: c.text,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -80,8 +93,6 @@ class _TicketsListViewState extends State<_TicketsListView> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Заявки', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: c.text)),
-                                const SizedBox(height: 4),
                                 Text('Всего: ${state.all.length} · Показано: ${state.visible.length}', style: TextStyle(fontSize: 14, color: c.textSecondary)),
                               ],
                             ),
@@ -170,7 +181,7 @@ class _TicketsListViewState extends State<_TicketsListView> {
         itemBuilder: (_, i) => TicketCard(
           ticket: state.visible[i],
           onTap: () async {
-            final changed = await context.push<bool>('/admin/ticket/${state.visible[i].id}');
+            final changed = await context.push<bool>('/admin/tickets/ticket/${state.visible[i].id}');
             if (changed == true && context.mounted) {
               context.read<TicketListBloc>().add(const TicketListLoaded());
             }
