@@ -1,3 +1,4 @@
+import 'package:backend/logic/inventory_service.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -5,7 +6,8 @@ import 'package:backend/logic/ticket_service.dart';
 import 'package:backend/utils/json.dart';
 
 Router buildRouter(Database db) {
-  final service = TicketService(db);
+  final ticketService = TicketService(db);
+  final inventoryService = InventoryService();
   final router = Router();
 
   // --- CORS (Preflight) ---
@@ -24,7 +26,7 @@ Router buildRouter(Database db) {
 
       print(data);
 
-      final ticket = service.create(
+      final ticket = ticketService.create(
         author: data['author']?.toString() ?? '',
         cabinet: data['cabinet']?.toString() ?? '',
         category: data['category']?.toString() ?? '',
@@ -43,7 +45,7 @@ Router buildRouter(Database db) {
   router.get('/api/tickets', (Request req) {
     try {    
       final status = req.url.queryParameters['status'];
-      return jsonResponse(service.list(status: status));
+      return jsonResponse(ticketService.list(status: status));
     } catch (e) {
       return jsonResponse({'error': e.toString()}, status: 500);
     }
@@ -54,7 +56,7 @@ Router buildRouter(Database db) {
     try {
       final ticketId = int.tryParse(id);
       if (ticketId == null) return jsonResponse({'error': 'Bad id'}, status: 400);
-      return jsonResponse(service.getById(ticketId));
+      return jsonResponse(ticketService.getById(ticketId));
     } on TicketNotFoundException {
       return jsonResponse({'error': 'Not found'}, status: 404);
     } catch (e) {
@@ -74,7 +76,7 @@ Router buildRouter(Database db) {
 
       final status = data['status']?.toString() ?? '';
       final assignee = data['assignee']?.toString();
-      final ticket = service.updateStatus(ticketId, status, assignee: assignee);
+      final ticket = ticketService.updateStatus(ticketId, status, assignee: assignee);
       return jsonResponse(ticket);
     } on TicketNotFoundException {
       return jsonResponse({'error': 'Not found'}, status: 404);
@@ -90,10 +92,41 @@ Router buildRouter(Database db) {
     try {
       final ticketId = int.tryParse(id);
       if (ticketId == null) return jsonResponse({'error': 'Bad id'}, status: 400);
-      service.delete(ticketId);
+      ticketService.delete(ticketId);
       return jsonResponse({'deleted': ticketId});
     } on TicketNotFoundException {
       return jsonResponse({'error': 'Not found'}, status: 404);
+    } catch (e) {
+      return jsonResponse({'error': e.toString()}, status: 500);
+    }
+  });
+
+  router.get('/api/inventory', (Request req) async {
+    try {
+      final file = await inventoryService.getFile();
+      if (file == null) {
+        return Response.notFound('Файл еще не создан');
+      }
+      final bytes = await file.readAsBytes();
+      return Response.ok(
+        bytes,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': 'attachment; filename="inventory.xlsx"',
+          'Access-Control-Allow-Origin': '*',
+        },
+      );
+    } catch (e) {
+      return jsonResponse({'error': e.toString()}, status: 500);
+    }
+  });
+
+  // Загрузить файл
+  router.post('/api/inventory', (Request req) async {
+    try {
+      final bytes = await req.read().expand((chunk) => chunk).toList();
+      await inventoryService.saveFile(bytes);
+      return jsonResponse({'status': 'ok'}, status: 200);
     } catch (e) {
       return jsonResponse({'error': e.toString()}, status: 500);
     }

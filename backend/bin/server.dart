@@ -6,6 +6,13 @@ import 'package:backend/db/database.dart';
 import 'package:backend/api/routes.dart';
 
 void main() async {
+  // --- ДОБАВЛЕНО: Создаем папку для загрузок при старте ---
+  final uploadsDir = Directory('uploads');
+  if (!await uploadsDir.exists()) {
+    await uploadsDir.create();
+  }
+  // ----------------------------------------------------
+
   final db = openDatabase();
   final router = buildRouter(db);
 
@@ -15,9 +22,7 @@ void main() async {
     defaultDocument: 'index.html',
   );
 
-  // 2. SPA Fallback (ИСПРАВЛЕНО)
-  // Читаем файл вручную через dart:io и возвращаем его.
-  // Явно указываем тип Future<Response> Function(Request), чтобы Cascade не ругался.
+  // 2. SPA Fallback
   Future<Response> spaFallbackHandler(Request request) async {
     final file = File('../portal/build/web/index.html');
     if (await file.exists()) {
@@ -30,7 +35,7 @@ void main() async {
     return Response.notFound('index.html не найден. Убедись, что выполнил flutter build web');
   }
 
-  // 3. Привязываем статику к роутеру (чтобы файлы .js, .css отдавались корректно)
+  // 3. Привязываем статику к роутеру
   router.mount('/', staticHandler);
 
   // 4. Собираем всё вместе
