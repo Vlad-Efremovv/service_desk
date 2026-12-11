@@ -1,20 +1,54 @@
-import 'dart:io';
+import 'package:sqlite3/sqlite3.dart';
 
 class InventoryService {
-  final String _filePath = 'uploads/inventory.xlsx';
+  final Database _db;
+  InventoryService(this._db);
 
-  Future<File?> getFile() async {
-    final file = File(_filePath);
-    if (await file.exists()) {
-      return file;
-    }
-    return null;
+  List<Map<String, dynamic>> getAll() {
+    final rows = _db.select('SELECT * FROM inventory ORDER BY id ASC');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
-  Future<void> saveFile(List<int> bytes) async {
-    final file = File(_filePath);
-    // Создаем папку, если ее нет
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes);
+  Map<String, dynamic> create(Map<String, dynamic> data) {
+    _db.execute(
+      'INSERT INTO inventory (name, serial_number, location, responsible_person, user_name, usage_start_date) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        data['name'],
+        data['serial_number'],
+        data['location'],
+        data['responsible_person'],
+        data['user_name'],
+        data['usage_start_date'],
+      ],
+    );
+    final id = _db.lastInsertRowId;
+    return getById(id);
+  }
+
+  Map<String, dynamic> getById(int id) {
+    final rows = _db.select('SELECT * FROM inventory WHERE id = ?', [id]);
+    if (rows.isEmpty) throw Exception('Not found');
+    return Map<String, dynamic>.from(rows.first);
+  }
+
+  Map<String, dynamic> update(int id, Map<String, dynamic> data) {
+    _db.execute(
+      'UPDATE inventory SET name=?, serial_number=?, location=?, responsible_person=?, user_name=?, usage_start_date=? WHERE id=?',
+      [
+        data['name'],
+        data['serial_number'],
+        data['location'],
+        data['responsible_person'],
+        data['user_name'],
+        data['usage_start_date'],
+        id,
+      ],
+    );
+    return getById(id);
+  }
+
+  void delete(int id) {
+    _db.execute('DELETE FROM inventory WHERE id = ?', [id]);
   }
 }

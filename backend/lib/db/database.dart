@@ -16,6 +16,20 @@ Database openDatabase() {
       description TEXT
     );
   ''');
+
+  db.execute('''
+    CREATE TABLE IF NOT EXISTS inventory (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      serial_number TEXT NOT NULL,
+      location TEXT NOT NULL,
+      responsible_person TEXT NOT NULL,
+      user_name TEXT NOT NULL,
+      usage_start_date TEXT NOT NULL
+    );
+  ''');
+
+  
   return db;
 }
 

@@ -50,8 +50,5 @@ Future<void> initInjection() async {
   sl.registerLazySingleton(() => UploadInventory(sl()));
 
   // BLoC
-  sl.registerFactory(() => InventoryBloc(
-    downloadInventory: sl(),
-    uploadInventory: sl(),
-  ));
+ sl.registerFactory(() => InventoryBloc(apiBase: 'http://localhost:8080'));
 }

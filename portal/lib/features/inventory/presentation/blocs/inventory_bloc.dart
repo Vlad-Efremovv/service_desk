@@ -1,101 +1,67 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:universal_html/html.dart' as html;
-import 'package:excel/excel.dart';
-import '../../domain/usecases/download_inventory.dart';
-import '../../domain/usecases/upload_inventory.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'inventory_event.dart';
 import 'inventory_state.dart';
+import '../../domain/entities/inventory_item.dart';
 
 class InventoryBloc extends Bloc<InventoryEvent, InventoryState> {
-  final DownloadInventory _downloadInventory;
-  final UploadInventory _uploadInventory;
-
-  InventoryBloc({
-    required DownloadInventory downloadInventory,
-    required UploadInventory uploadInventory,
-  })  : _downloadInventory = downloadInventory,
-        _uploadInventory = uploadInventory,
-        super(InventoryState()) {
-    on<DownloadInventoryFile>(_onDownload);
-    on<UploadInventoryFile>(_onUpload);
-    on<LoadInventoryData>(_onLoadData);
+  final String apiBase;
+  InventoryBloc({required this.apiBase}) : super(InventoryState()) {
+    on<LoadInventory>(_onLoad);
+    on<CreateInventory>(_onCreate);
+    on<UpdateInventory>(_onUpdate);
+    on<DeleteInventory>(_onDelete);
   }
 
-  // 1. Скачивание файла (сохраняет на компьютер пользователя)
-  Future<void> _onDownload(DownloadInventoryFile event, Emitter<InventoryState> emit) async {
+  Future<void> _onLoad(LoadInventory event, Emitter<InventoryState> emit) async {
     emit(state.copyWith(status: InventoryStatus.loading));
     try {
-      final bytes = await _downloadInventory();
-      
-      // Логика скачивания для Web (создаем ссылку и кликаем по ней)
-      final blob = html.Blob([bytes]);
-      final url = html.Url.createObjectUrlFromBlob(blob);
-      html.AnchorElement(href: url)
-        ..setAttribute('download', 'inventory.xlsx')
-        ..click();
-      html.Url.revokeObjectUrl(url);
-      
-      emit(state.copyWith(status: InventoryStatus.success, message: 'Файл скачан'));
-    } catch (e) {
-      emit(state.copyWith(status: InventoryStatus.failure, message: 'Ошибка скачивания: $e'));
-    }
-  }
-
-  // 2. Загрузка нового файла на сервер
-  Future<void> _onUpload(UploadInventoryFile event, Emitter<InventoryState> emit) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['xlsx'],
-      withData: true, // Важно для Web, чтобы получить байты
-    );
-
-    if (result == null || result.files.single.bytes == null) return;
-
-    emit(state.copyWith(status: InventoryStatus.loading));
-    try {
-      await _uploadInventory(result.files.single.bytes!);
-      
-      // После успешной загрузки автоматически перечитываем файл, чтобы обновить таблицу
-      add(LoadInventoryData()); 
-      
-      emit(state.copyWith(status: InventoryStatus.success, message: 'Файл успешно загружен!'));
-    } catch (e) {
-      emit(state.copyWith(status: InventoryStatus.failure, message: 'Ошибка загрузки: $e'));
-    }
-  }
-
-  // 3. Чтение и парсинг файла для отображения таблицы на экране
-  Future<void> _onLoadData(LoadInventoryData event, Emitter<InventoryState> emit) async {
-    emit(state.copyWith(status: InventoryStatus.loading));
-    try {
-      // Скачиваем байты файла
-      final bytes = await _downloadInventory();
-      
-      // Парсим Excel
-      final excel = Excel.decodeBytes(bytes);
-      
-      // Берем первый лист
-      final tableName = excel.tables.keys.first;
-      final table = excel.tables[tableName];
-      
-      if (table != null && table.rows.isNotEmpty) {
-        emit(state.copyWith(
-          status: InventoryStatus.success, 
-          excelData: table.rows,
-          message: null, // Сбрасываем сообщение
-        ));
+      final response = await http.get(Uri.parse('$apiBase/api/inventory'));
+      if (response.statusCode == 200) {
+        final List data = jsonDecode(response.body);
+        final items = data.map((e) => InventoryItem.fromJson(e)).toList();
+        emit(state.copyWith(status: InventoryStatus.success, items: items));
       } else {
-        emit(state.copyWith(
-          status: InventoryStatus.failure, 
-          message: 'Файл пуст или не содержит данных',
-        ));
+        emit(state.copyWith(status: InventoryStatus.failure, message: 'Ошибка загрузки'));
       }
     } catch (e) {
-      emit(state.copyWith(
-        status: InventoryStatus.failure, 
-        message: 'Ошибка чтения файла: $e',
-      ));
+      emit(state.copyWith(status: InventoryStatus.failure, message: e.toString()));
+    }
+  }
+
+  Future<void> _onCreate(CreateInventory event, Emitter<InventoryState> emit) async {
+    try {
+      await http.post(
+        Uri.parse('$apiBase/api/inventory'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(event.item.toJson()),
+      );
+      add(LoadInventory());
+    } catch (e) {
+      emit(state.copyWith(status: InventoryStatus.failure, message: e.toString()));
+    }
+  }
+
+  Future<void> _onUpdate(UpdateInventory event, Emitter<InventoryState> emit) async {
+    try {
+      await http.put(
+        Uri.parse('$apiBase/api/inventory/${event.item.id}'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(event.item.toJson()),
+      );
+      add(LoadInventory());
+    } catch (e) {
+      emit(state.copyWith(status: InventoryStatus.failure, message: e.toString()));
+    }
+  }
+
+  Future<void> _onDelete(DeleteInventory event, Emitter<InventoryState> emit) async {
+    try {
+      await http.delete(Uri.parse('$apiBase/api/inventory/${event.id}'));
+      add(LoadInventory());
+    } catch (e) {
+      emit(state.copyWith(status: InventoryStatus.failure, message: e.toString()));
     }
   }
 }

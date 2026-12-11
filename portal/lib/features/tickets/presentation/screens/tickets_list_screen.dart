@@ -58,6 +58,10 @@ class _TicketsListViewState extends State<_TicketsListView> {
       appBar: AppBar(
         backgroundColor: c.bg,
         elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_rounded, color: c.text),
+          onPressed: () => context.go('/admin'),
+        ),
         title: Text(
           'Заявки',
           style: TextStyle(
@@ -97,7 +101,6 @@ class _TicketsListViewState extends State<_TicketsListView> {
                               ],
                             ),
                           ),
-                          const ThemeToggleButton(),
                           const SizedBox(width: 8),
                           if (isBackgroundLoading)
                             const Padding(

@@ -7,7 +7,7 @@ import 'package:backend/utils/json.dart';
 
 Router buildRouter(Database db) {
   final ticketService = TicketService(db);
-  final inventoryService = InventoryService();
+  final inventoryService = InventoryService(db);
   final router = Router();
 
   // --- CORS (Preflight) ---
@@ -101,32 +101,39 @@ Router buildRouter(Database db) {
     }
   });
 
-  router.get('/api/inventory', (Request req) async {
+  router.get('/api/inventory', (Request req) {
     try {
-      final file = await inventoryService.getFile();
-      if (file == null) {
-        return Response.notFound('Файл еще не создан');
-      }
-      final bytes = await file.readAsBytes();
-      return Response.ok(
-        bytes,
-        headers: {
-          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'Content-Disposition': 'attachment; filename="inventory.xlsx"',
-          'Access-Control-Allow-Origin': '*',
-        },
-      );
+      return jsonResponse(inventoryService.getAll());
     } catch (e) {
       return jsonResponse({'error': e.toString()}, status: 500);
     }
   });
 
-  // Загрузить файл
-  router.post('/api/inventory', (Request req) async {
+    router.post('/api/inventory', (Request req) async {
     try {
-      final bytes = await req.read().expand((chunk) => chunk).toList();
-      await inventoryService.saveFile(bytes);
-      return jsonResponse({'status': 'ok'}, status: 200);
+      final data = await readJsonBody(req);
+     
+      final item = inventoryService.create(data);
+      return jsonResponse(item, status: 201);
+    } catch (e) {
+      return jsonResponse({'error': e.toString()}, status: 500);
+    }
+  });
+  
+  router.put('/api/inventory/<id>', (Request req, String id) async {
+    try {
+      final data = await readJsonBody(req);
+      final item = inventoryService.update(int.parse(id), data);
+      return jsonResponse(item);
+    } catch (e) {
+      return jsonResponse({'error': e.toString()}, status: 500);
+    }
+  });
+
+  router.delete('/api/inventory/<id>', (Request req, String id) {
+    try {
+      inventoryService.delete(int.parse(id));
+      return jsonResponse({'deleted': id});
     } catch (e) {
       return jsonResponse({'error': e.toString()}, status: 500);
     }

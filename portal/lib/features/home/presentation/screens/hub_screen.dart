@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:portal/app/theme/app_colors.dart';
+import 'package:portal/core/widgets/theme_toggle_button.dart';
 
 class HubScreen extends StatelessWidget {
   const HubScreen({super.key});
@@ -16,6 +17,7 @@ class HubScreen extends StatelessWidget {
         backgroundColor: c.bg,
         elevation: 0,
         centerTitle: true,
+        leading: const ThemeToggleButton(),
       ),
       body: Center(
         child: ConstrainedBox(

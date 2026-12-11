@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:excel/excel.dart';
 import 'package:portal/app/di/injection.dart';
 import 'package:portal/app/theme/app_colors.dart';
-import 'package:portal/features/inventory/presentation/blocs/inventory_bloc.dart';
-
+import '../blocs/inventory_bloc.dart';
 import '../blocs/inventory_event.dart';
 import '../blocs/inventory_state.dart';
+import '../../domain/entities/inventory_item.dart'; // Убедитесь, что путь верный
+import 'inventory_edit_dialog.dart';
 
 class InventoryScreen extends StatelessWidget {
   const InventoryScreen({super.key});
@@ -15,19 +15,33 @@ class InventoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      // Загружаем данные при входе на экран
-      create: (_) => sl<InventoryBloc>()..add(LoadInventoryData()),
+      create: (_) => sl<InventoryBloc>()..add(LoadInventory()),
       child: const _InventoryView(),
     );
   }
 }
 
-class _InventoryView extends StatelessWidget {
+class _InventoryView extends StatefulWidget {
   const _InventoryView();
+
+  @override
+  State<_InventoryView> createState() => _InventoryViewState();
+}
+
+class _InventoryViewState extends State<_InventoryView> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final bloc = context.read<InventoryBloc>();
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -39,19 +53,22 @@ class _InventoryView extends StatelessWidget {
           onPressed: () => context.go('/admin'),
         ),
         title: Text(
-          'Инвентаризация',
+          'Оборудование',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 24, color: c.text),
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh, color: c.text),
-            tooltip: 'Обновить',
-            onPressed: () => context.read<InventoryBloc>().add(LoadInventoryData()),
+            icon: Icon(Icons.add, color: c.text),
+            tooltip: 'Добавить',
+            onPressed: () => showDialog(
+              context: context,
+              builder: (_) => InventoryEditDialog(bloc: bloc),
+            ),
           ),
           IconButton(
-            icon: Icon(Icons.upload_file, color: c.text),
-            tooltip: 'Загрузить новый файл',
-            onPressed: () => context.read<InventoryBloc>().add(UploadInventoryFile()),
+            icon: Icon(Icons.refresh, color: c.text),
+            tooltip: 'Обновить',
+            onPressed: () => bloc.add(LoadInventory()),
           ),
         ],
       ),
@@ -62,70 +79,140 @@ class _InventoryView extends StatelessWidget {
               SnackBar(content: Text(state.message!), backgroundColor: Colors.red),
             );
           }
-          if (state.status == InventoryStatus.success && state.message != null) {
-             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message!), backgroundColor: Colors.green),
-            );
-          }
         },
         builder: (context, state) {
-          // 1. Состояние загрузки
-          if (state.status == InventoryStatus.loading) {
+          if (state.status == InventoryStatus.loading && state.items.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          // 2. Ошибка
-          if (state.status == InventoryStatus.failure) {
+          if (state.items.isEmpty) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 64, color: Colors.red),
-                  const SizedBox(height: 16),
-                  Text(state.message ?? 'Произошла ошибка', style: TextStyle(fontSize: 18, color: c.text)),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => context.read<InventoryBloc>().add(LoadInventoryData()),
-                    child: const Text('Попробовать снова'),
-                  )
-                ],
+              child: Text(
+                'Оборудование не найдено',
+                style: TextStyle(fontSize: 18, color: c.textSecondary),
               ),
             );
           }
 
-          // 3. Есть данные для отображения (Таблица)
-          if (state.excelData != null && state.excelData!.isNotEmpty) {
-            return _buildExcelTable(context, state.excelData!);
-          }
+          final filteredItems = state.items.where((item) {
+            final query = _searchQuery.toLowerCase();
+            return item.name.toLowerCase().contains(query) ||
+                item.serialNumber.toLowerCase().contains(query) ||
+                item.location.toLowerCase().contains(query) ||
+                item.responsiblePerson.toLowerCase().contains(query) ||
+                item.userName.toLowerCase().contains(query) ||
+                item.usageStartDate.toLowerCase().contains(query);
+          }).toList();
 
-          // 4. Файла нет или он пуст
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.table_chart_rounded, size: 120, color: c.textSecondary),
-                const SizedBox(height: 24),
-                Text(
-                  'Файл инвентаризации не найден',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: c.text),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200), // Ограничиваем ширину
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // --- ПОИСК ---
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (value) => setState(() => _searchQuery = value),
+                      style: TextStyle(color: c.text),
+                      decoration: InputDecoration(
+                        hintText: 'Поиск по любому столбцу...',
+                        hintStyle: TextStyle(color: c.textSecondary),
+                        prefixIcon: Icon(Icons.search, color: c.textSecondary),
+                        filled: true,
+                        fillColor: c.card,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // --- КАРТОЧКА С ТАБЛИЦЕЙ ---
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: c.card,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: filteredItems.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'По вашему запросу ничего не найдено',
+                                    style: TextStyle(fontSize: 16, color: c.textSecondary),
+                                  ),
+                                )
+                              : SingleChildScrollView(
+                                  scrollDirection: Axis.vertical,
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: DataTable(
+                                      headingRowHeight: 56,
+                                      dataRowMinHeight: 64,
+                                      dataRowMaxHeight: 64,
+                                      horizontalMargin: 24,
+                                      columnSpacing: 32,
+                                      headingRowColor: MaterialStateProperty.all(c.bg),
+                                      columns: [
+                                        _buildColumn('ID'),
+                                        _buildColumn('Наименование'),
+                                        _buildColumn('Серийный номер'),
+                                        _buildColumn('Расположение'),
+                                        _buildColumn('Ответственный'),
+                                        _buildColumn('Пользователь'),
+                                        _buildColumn('Дата начала использования'),
+                                        _buildColumn('Действия'),
+                                      ],
+                                      rows: filteredItems.map((item) {
+                                        return DataRow(
+                                          cells: [
+                                            DataCell(Text(item.id.toString(), style: TextStyle(color: c.textSecondary))),
+                                            DataCell(Text(item.name, style: TextStyle(color: c.text, fontWeight: FontWeight.w600))),
+                                            DataCell(Text(item.serialNumber, style: TextStyle(color: c.text))),
+                                            DataCell(Text(item.location, style: TextStyle(color: c.text))),
+                                            DataCell(Text(item.responsiblePerson, style: TextStyle(color: c.text))),
+                                            DataCell(Text(item.userName, style: TextStyle(color: c.text))),
+                                            DataCell(Text(item.usageStartDate, style: TextStyle(color: c.textSecondary))),
+                                            DataCell(
+                                              Row(
+                                                children: [
+                                                  IconButton(
+                                                    icon: const Icon(Icons.edit_outlined, size: 22),
+                                                    color: Colors.blue,
+                                                    tooltip: 'Редактировать',
+                                                    onPressed: () => showDialog(
+                                                      context: context,
+                                                      builder: (_) => InventoryEditDialog(item: item, bloc: bloc),
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(Icons.delete_outline, size: 22),
+                                                    color: Colors.red,
+                                                    tooltip: 'Удалить',
+                                                    onPressed: () => bloc.add(DeleteInventory(item.id)),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Загрузите файл .xlsx, чтобы начать работу',
-                  style: TextStyle(fontSize: 16, color: c.textSecondary),
-                ),
-                const SizedBox(height: 32),
-                ElevatedButton.icon(
-                  onPressed: () => context.read<InventoryBloc>().add(UploadInventoryFile()),
-                  icon: const Icon(Icons.upload),
-                  label: const Text('Загрузить Excel'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ],
+              ),
             ),
           );
         },
@@ -133,41 +220,11 @@ class _InventoryView extends StatelessWidget {
     );
   }
 
-  // Виджет таблицы
-  Widget _buildExcelTable(BuildContext context, List<List<Data?>> rows) {
-    final c = context.appColors;
-    
-    // Первая строка — заголовки
-    final headers = rows.first;
-    // Остальные строки — данные
-    final dataRows = rows.skip(1).toList();
-
-    return Scrollbar(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: MaterialStateProperty.all(c.card),
-            dataRowColor: MaterialStateProperty.all(c.bg),
-            headingTextStyle: TextStyle(fontWeight: FontWeight.bold, color: c.text),
-            dataTextStyle: TextStyle(color: c.text),
-            columns: headers.map((header) {
-              return DataColumn(
-                label: Text(header?.value.toString() ?? ''),
-              );
-            }).toList(),
-            rows: dataRows.map((row) {
-              return DataRow(
-                cells: row.map((cell) {
-                  return DataCell(
-                    Text(cell?.value.toString() ?? ''),
-                  );
-                }).toList(),
-              );
-            }).toList(),
-          ),
-        ),
+  DataColumn _buildColumn(String label) {
+    return DataColumn(
+      label: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
       ),
     );
   }

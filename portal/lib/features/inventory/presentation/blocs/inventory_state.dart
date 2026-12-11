@@ -1,27 +1,27 @@
-import 'package:excel/excel.dart';
+import '../../domain/entities/inventory_item.dart';
 
 enum InventoryStatus { initial, loading, success, failure }
 
 class InventoryState {
   final InventoryStatus status;
+  final List<InventoryItem> items;
   final String? message;
-  final List<List<Data?>>? excelData;
 
   InventoryState({
     this.status = InventoryStatus.initial,
+    this.items = const [],
     this.message,
-    this.excelData,
   });
 
   InventoryState copyWith({
     InventoryStatus? status,
+    List<InventoryItem>? items,
     String? message,
-    List<List<Data?>>? excelData,
   }) {
     return InventoryState(
       status: status ?? this.status,
+      items: items ?? this.items,
       message: message ?? this.message,
-      excelData: excelData ?? this.excelData,
     );
   }
 }
